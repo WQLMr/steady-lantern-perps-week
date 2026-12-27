@@ -178,7 +178,19 @@ async function placeOrder(state, { symbol, side, qty, note }) {
     headers: authHeaders(),
     body: JSON.stringify(payload),
   });
-  const order = answer.order || answer;
+  let order = answer.order || answer;
+  // Fills are asynchronous: the acceptance answer usually shows filled_qty 0.
+  // Poll the order briefly so fillsSeen (and the fills-insurance gate) is real.
+  for (let i = 0; i < 5 && Number(order.filled_qty || 0) === 0 && order.id; i++) {
+    await sleep(2000);
+    try {
+      const latest = await fetchJson(`${API}/v1/orders/${order.id}`, { headers: authHeaders() });
+      order = latest.order || latest;
+    } catch {
+      break;
+    }
+    if (["filled", "cancelled", "rejected", "expired"].includes(order.status)) break;
+  }
   log("order", clientOrderId, symbol, side, qty, "status", order.status, "filled", order.filled_qty, note || "");
   if (Number(order.filled_qty) > 0) state.fillsSeen += 1;
   saveState(state);
@@ -212,6 +224,18 @@ async function tick(state) {
   const positionsBody = await fetchJson(`${API}/v1/positions`, { headers: authHeaders() });
   const positions = positionsBody.items || positionsBody.positions || [];
   const equity = Number(account.equity);
+  // Reconcile the fill count from the venue so a restart or a missed poll
+  // cannot make fills insurance run forever.
+  try {
+    const ordersBody = await fetchJson(`${API}/v1/orders?limit=100`, { headers: authHeaders() });
+    const orders = ordersBody.items || ordersBody.orders || [];
+    const filled = orders.filter(
+      (o) => Number(o.filled_qty || 0) > 0 && String(o.client_order_id || "").startsWith("mf1."),
+    ).length;
+    if (filled > state.fillsSeen) state.fillsSeen = filled;
+  } catch (err) {
+    log("fills reconcile failed", String(err && err.message || err).slice(0, 160));
+  }
   log("tick equity", equity.toFixed(2), "cash", account.cash, "positions", positions.length, "fillsSeen", state.fillsSeen);
 
   const utcDay = now.toISOString().slice(0, 10);
