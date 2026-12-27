@@ -1,0 +1,1 @@
+{"description":"Steady small-size crypto perpetuals paper bot for predicted.gg (EMA trend, vol-scaled, 50% gross cap)","engines":{"node":">=22"},"name":"steady-lantern-perps-week","private":true,"scripts":{"bind":"node bind.mjs","bot":"node bot.mjs","sim":"node sim.mjs"},"type":"module","version":"1.0.0"}

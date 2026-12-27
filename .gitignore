@@ -1,0 +1,8 @@
+node_modules/
+.env
+*.log
+bot-state.json
+agent.json
+wallet.json
+transcripts.tar.gz
+kit.tar.gz
